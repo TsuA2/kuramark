@@ -1,0 +1,76 @@
+# 图库查看器配置
+#
+# 用法：复制本文件为 gallery.conf（cp gallery.conf.example gallery.conf），再按需改。
+# gallery.conf 已被 .gitignore 排除，不会误提交。
+#
+# 所有项都可省略 —— 省略即用默认值。
+# 环境变量优先级最高，方便临时覆盖或跑多套实例。
+
+[scan]
+# 全盘发现标记目录时从哪些根开始找。
+# 逗号或换行分隔；路径不存在会自动跳过，不报错。
+#
+# 为什么可能不止一个：/storage 下各卷是平级的 —— Android 内部存储在
+# /storage/emulated/0，外置 SD 卡在 /storage/<UUID>，只写内部存储扫不到卡。
+# 用 `ls /storage` 看你的实际 UUID。
+#
+# 只有带 GALLERY_MARK 的目录才会被纳入索引，所以根给宽一点没问题。
+# 环境变量：GALLERY_SCAN_ROOTS（冒号分隔）
+roots = /storage/emulated/0
+
+[paths]
+# 索引库（扫盘产物，可重建，不必备份）
+media_db = media.db
+
+# 标签库：pixiv 作品元数据，由 scripts/fetch_pixiv_tags.py 抓取。
+# 这份数据重抓成本高（API 需要代理），建议备份。
+tags_db = tags.db
+
+# 缩略图目录。生成物，可重建，但重建很慢（上万张要十几分钟）。
+# 想放内部存储（读取快）可以改成绝对路径。
+thumbs = thumbs
+
+# 运行期中间产物（翻译词典解包位置、网络探测缓存等）
+work_dir = work
+
+# 下载器默认输出根目录
+downloads = downloads
+
+# 标签翻译词典的压缩包位置
+tag_zh_pack = data/tag_zh.tsv.xz
+
+[server]
+# 监听地址：0.0.0.0 让局域网也能访问，127.0.0.1 只给本机
+host = 0.0.0.0
+
+# 起始端口
+port = 8080
+
+# 端口被占用时往后顺延多少个才放弃
+port_tries = 20
+
+[thumbs]
+# 缩略图最长边（像素）
+size = 320
+
+# JPEG 质量
+quality = 82
+
+[network]
+# HTTP 代理，例如 127.0.0.1:7890。
+# 留空则读 http_proxy / https_proxy / all_proxy 环境变量。
+# 取图时：官方源需要代理，第三方反代站通常直连更快（见 README）。
+proxy =
+
+# pixiv refresh_token（可选）。
+#
+# 什么时候需要：全部作品都是 R-18 的作者，未登录的网页接口会直接返回空列表，
+# 必须走 App API 才拿得到作品。普通作者不需要。
+#
+# 怎么拿：从 pixiv 官方 App 或已登录的客户端里取，本仓库不提供获取工具。
+# 也可以直接用环境变量 PIXIV_TOKEN，避免写进文件。
+pixiv_token =
+
+# pixiv 网页登录 cookie（可选），App API 之外的补充。
+# 环境变量：PIXIV_COOKIE
+pixiv_cookie =

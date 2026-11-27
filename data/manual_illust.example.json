@@ -1,0 +1,21 @@
+{
+ "_comment": [
+  "这里放「media.db 里有、但 tags.db 里没有」的作品元数据。",
+  "",
+  "为什么需要单独存一份：",
+  "  media.db 是索引产物，不进 git，可以随时重建；",
+  "  但有一部分作品是后期单独抓取或手工补录的，tags.db 里没有，",
+  "  重建 media.db 时它们会消失，所以单独留一份差额。",
+  "",
+  "怎么产生：抓到新作品后跑一次",
+  "  python3 scripts/import_manual_illust.py --export",
+  "它会把 media.db 与 tags.db 的差集写到 data/manual_illust.json。",
+  "",
+  "怎么使用：在 index_lib.py 之后跑",
+  "  python3 scripts/import_manual_illust.py",
+  "",
+  "本文件是空模板。仓库不附带任何人的实际作品清单 —— 那是私人数据。",
+  "把本文件复制成 data/manual_illust.json 即可开始累积（该文件已被 .gitignore 排除）。"
+ ],
+ "illusts": []
+}

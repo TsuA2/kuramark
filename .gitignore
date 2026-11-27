@@ -1,0 +1,136 @@
+# ============================================================
+# 分界原则：
+#   进 git —— 源码、前端、文档、配置模板
+#   不进 git —— 图片/影音等大文件、能从源码+原图重新生成的产物、
+#               以及任何带个人信息的本机数据
+#
+# 重建索引与缩略图：
+#   python3 scripts/index_lib.py
+#   python3 scripts/make_thumbs.py
+# ============================================================
+
+# ---------- 1. 本机配置与凭据（最重要，别误提交）----------
+/gallery.conf
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+!web/*.key
+
+# 个人作品清单（由 import_manual_illust.py --export 生成）
+/data/manual_illust.json
+# 但空白模板要进：
+!/data/manual_illust.example.json
+
+# 排除清单里可能含个人筛选判断
+/downloads/
+
+# ---------- 2. 图片与媒体 ----------
+/thumbs/
+
+# 任何位置混进来的图片/视频，一律不收（防止误 add）
+*.jpg
+*.jpeg
+*.png
+*.gif
+*.webp
+*.avif
+*.bmp
+*.tiff
+*.tif
+*.svgz
+*.mp4
+*.webm
+*.mov
+*.mkv
+*.avi
+# 图标例外
+!/web/icon.svg
+
+# ---------- 3. 数据库 ----------
+# media.db 是索引产物：扫文件系统 + 从 tags.db 导入即可重建
+/media.db
+/media.db-shm
+/media.db-wal
+/media.db-journal
+
+# tags.db 是 pixiv 元数据抓取结果，重建成本高。
+# 默认不入库：它属于「你自己的库」，不是软件的一部分。
+# 想连它一起备份，把下面两行注释掉即可。
+/tags.db
+/tags.db-shm
+/tags.db-wal
+
+# 扫描/调试时的临时库
+/bench.db
+*.db-shm
+*.db-wal
+
+# ---------- 4. 生成物 ----------
+/deleted_report.json
+/dup_report.json
+/rename_log.json
+/已删除作品清单.md
+/重复图片清单.md
+/改名溯源记录.md
+
+# ---------- 5. 工作目录 ----------
+# tagdict.py restore 会往这里解出 13MB 的 sqlite
+/work/
+
+# ---------- 6. Python ----------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+eggs/
+.eggs/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# ---------- 7. 运行期 ----------
+/.server-port
+*.log
+*.pid
+*.seed
+*.pid.lock
+nohup.out
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---------- 8. 编辑器 / IDE ----------
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.project
+.settings/
+.classpath
+
+# ---------- 9. Node ----------
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# ---------- 10. 测试与覆盖率 ----------
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.cache/
