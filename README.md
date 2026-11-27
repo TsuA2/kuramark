@@ -28,7 +28,7 @@ Windows 上的具体差异：
   直接用 `python3 scripts/server.py` 启动则不需要。
 - **路径分隔符**已经全部走 `os.path`，`GALLERY_MARK` 的发现逻辑不区分平台。
 
-如果你在 Windows 上跑通了，欢迎反馈实际结果。
+如果你在 Windows 上跑通并发现了本文未记录的问题，可以开个 issue 记下来。
 
 ```
 图片目录（你自己整理好的）  →  索引库 media.db  →  浏览器
@@ -350,4 +350,4 @@ web/                     前端（原生 JS，无构建）
 |---|---|
 | [README.md](README.md) | 技术读者：完整功能、架构、API |
 | [GETTING-STARTED.md](GETTING-STARTED.md) | 零基础：手把手走完第一次使用 |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | 贡献者：环境、验证流程、设计约束 |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | 开发笔记：环境、验证流程、设计约束 |
