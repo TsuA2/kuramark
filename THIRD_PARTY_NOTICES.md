@@ -56,4 +56,4 @@ iOS 客户端的 OAuth 标识，公开在众多开源项目中，**不是任何�
 
 `scripts/netdetect.py` 与 `scripts/pixiv_author_dl.py` 里列出的第三方图片反代站
 （`i.pixiv.re` / `i.pixiv.cat` / `i.pixiv.nl` 等）由各自运营者提供，与本项目无关。
-本项目只是按实测速度排列候选源，不保证任何一方的可用性或合法性。
+本项目只是按运行时测速结果排列候选源，不保证任何一方的可用性或合法性。

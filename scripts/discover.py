@@ -13,9 +13,9 @@
   手机全盘 55,738 张图，其中大量是缓存、表情包、截图、游戏资源。
   默认全扫会引入几万张垃圾。默认不扫、只扫你标记的目录，才是可控的。
 
-为什么改成非递归：
-  原先"父标记涵盖子目录"会导致只想纳入一层时把整棵子树拖进来。
-  现在每层的纳入都需要显式标记，粒度更可控。
+为什么是非递归的：
+  如果父目录的标记连带覆盖全部子目录，只想纳入一层时会把整棵子树
+  一起拖进索引。每层各自显式标记，粒度才可控。
 
 GALLERY_MARK 同时是**元数据载体**（详见 metadata.py）：
   可以是纯文本（key=value 或 JSON），存目录级标签、来源、备注等。
@@ -27,8 +27,8 @@ BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # 标记文件名
 MARK_INCLUDE = ('GALLERY_MARK', '.gallerymark')
-# 说明：不用 .gallery —— 实测 ~/Pictures/.gallery 是某个相册应用留下的目录，
-#       用它做标记会误判整个 Pictures 目录。选专属名避免任何冲突。
+# 说明：不用 .gallery —— 那是不少相册应用会创建的目录名，
+#       拿它当标记容易误判整个图片目录。用专属名字避免冲突。
 MARK_EXCLUDE = ('.nomedia',)
 
 # 扫描根（全盘发现标记目录的起点）
@@ -225,10 +225,10 @@ def main():
         p = os.path.join(d, 'GALLERY_MARK')
         existed = os.path.exists(p)
 
-        # 关键：已有标记文件绝不清空。
+        # 已有标记文件绝不清空。
         # GALLERY_MARK 同时是元数据载体（tags / source / note / locked 都在里面），
-        # 早期实现直接 open('w') 覆盖，等于「重新标记一次就把目录标签全删了」。
-        # 现在只在「文件不存在」时新建；给了名称就只改 name 一项，其余原样保留。
+        # 整文件覆盖等于重新标记一次就把目录标签全删光。
+        # 因此只在「文件不存在」时新建；给了名称就只改 name 一项，其余原样保留。
         if existed and len(sys.argv) <= 3:
             print(f'已标记，未改动: {p}')
             print(f'  现有内容: {read_meta(d)}')

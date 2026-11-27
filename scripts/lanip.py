@@ -3,19 +3,34 @@
 """
 枚举本机所有可访问的 IPv4 地址，供启动脚本和 server.py 打印访问地址用。
 
-Android 上不能用 socket.if_nameindex() 和 /sys/class/net（Termux 权限受限，
-实测 PermissionError），`ip` 命令也因 netlink socket 被拒而不工作。
-可用的是：
-  1. libc getifaddrs()  —— 一次调用拿到全部接口，含 flags，首选
-  2. ifconfig 解析      —— 外部命令兜底
-  3. ioctl(SIOCGIFADDR) —— 需要先知道接口名，再兜底
-  4. UDP connect 探测    —— 只能拿到默认出口地址，最后兜底
+跨平台策略 —— 按可靠性依次尝试，任何一级拿到结果就停：
+
+  POSIX (Linux / Android / macOS)
+    1. libc getifaddrs()  —— 一次调用拿到全部接口，含 flags，首选
+    2. 解析 ifconfig      —— 外部命令兜底
+    3. ioctl(SIOCGIFADDR) —— 需要先知道接口名，再兜底
+
+  Windows
+    fcntl 模块不存在，上面三种都不可用，因此单独走 ioctl
+    ioctl(0x8915 / 0x891B) —— 按常见接口名探测（Wi-Fi / 以太网）
+
+  全平台
+    最后兜底：UDP connect 探测 —— 只能拿到默认出口那一条地址
+
+注意：Android 上 socket.if_nameindex() 与 /sys/class/net 常因权限不可用
+（Termux 环境尤其明显），所以不把它们当作主路径。
 """
 import ctypes
-import fcntl
 import socket
 import struct
 import subprocess
+
+# fcntl 是 POSIX 专有模块，Windows 没有。这里做成可选：
+# 缺失时 ioctl 那条路自动跳过，其余兜底照常工作。
+try:
+    import fcntl
+except ImportError:                                  # Windows
+    fcntl = None
 
 AF_INET = socket.AF_INET
 IFF_UP = 0x1
@@ -42,8 +57,16 @@ _ifaddrs._fields_ = [
 
 
 def _via_getifaddrs():
-    """首选：libc getifaddrs()，无外部依赖，一次拿全。"""
-    libc = ctypes.CDLL("libc.so", use_errno=True)
+    """首选：libc getifaddrs()，无外部依赖，一次拿全。
+
+    仅 POSIX 可用 —— Windows 的 CRT 里没有这个符号，直接返回空让后面的兜底接手。
+    """
+    if fcntl is None:                  # Windows
+        return []
+    try:
+        libc = ctypes.CDLL("libc.so", use_errno=True)
+    except OSError:
+        return []
     libc.getifaddrs.argtypes = [ctypes.POINTER(ctypes.POINTER(_ifaddrs))]
     libc.getifaddrs.restype = ctypes.c_int
     libc.freeifaddrs.argtypes = [ctypes.POINTER(_ifaddrs)]
@@ -78,7 +101,9 @@ def _via_getifaddrs():
 
 
 def _via_ifconfig():
-    """兜底一：解析 ifconfig。"""
+    """兜底一：解析 ifconfig（Windows 无此命令，直接返回空）。"""
+    if fcntl is None:                  # Windows
+        return []
     try:
         txt = subprocess.run(['ifconfig'], capture_output=True, text=True,
                              timeout=5).stdout
@@ -115,7 +140,16 @@ def _via_ifconfig():
 
 
 def _via_ioctl():
-    """兜底二：按已知接口名 ioctl 取地址。"""
+    """
+    兜底二：按已知接口名 ioctl 取地址。
+
+    POSIX 用 fcntl.ioctl，Windows 用 socket.ioctl —— 两边的调用形式不同：
+      POSIX  : fcntl.ioctl(fd, SIOCGIFADDR, struct.pack('256s', name))
+      Windows: sock.ioctl(SIOCGIFADDR, name_bytes + padding)
+    请求码两边一致（0x8915 / 0x891b）。
+    """
+    if fcntl is None:
+        return _via_ioctl_windows()
     names = ['wlan0', 'ap0', 'tun0', 'rmnet_data0', 'rmnet_data1', 'eth0', 'lo']
     out = []
     try:
@@ -140,6 +174,48 @@ def _via_ioctl():
                 pass
     finally:
         s.close()
+    return out
+
+
+def _via_ioctl_windows():
+    """
+    Windows 的接口地址查询。
+
+    用 socket.ioctl 发 SIOCGIFADDR / SIOCGIFNETMASK，名字要按 Windows
+    的常见网卡命名试一遍（「Wi-Fi」「以太网」是中文系统的默认名，
+    英文系统是 "Wi-Fi" / "Ethernet"）。
+
+    Windows 没有稳定的「枚举全部接口」的纯标准库接口，所以这里只做
+    尽力而为：拿不到就交给 UDP 兜底，不影响服务本身可用。
+    """
+    names = ['Wi-Fi', 'WiFi', 'Ethernet', '以太网', 'WLAN', 'wlan0',
+             'eth0', 'en0', '本地连接']
+    out = []
+    try:
+        s = socket.socket(AF_INET, socket.SOCK_DGRAM)
+    except OSError:
+        return []
+    try:
+        for n in names:
+            for code, is_mask in ((SIOCGIFADDR, False), (SIOCGIFNETMASK, True)):
+                try:
+                    # Windows 版 ioctl 传的是「接口名 + 输出缓冲区」
+                    buf = s.ioctl(code, n.encode('ascii', 'ignore')[:32])
+                    ip = socket.inet_ntoa(buf[20:24])
+                except (OSError, AttributeError, UnicodeError):
+                    continue
+                if is_mask:
+                    # 掩码拿到后再补进上一条记录
+                    if out and out[-1]['name'] == n:
+                        out[-1]['mask'] = ip
+                else:
+                    out.append({'name': n, 'ip': ip, 'mask': '',
+                                'flags': IFF_UP | IFF_RUNNING})
+    finally:
+        try:
+            s.close()
+        except Exception:
+            pass
     return out
 
 

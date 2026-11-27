@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # pixiv 标签批量抓取器 —— 已验证可用
-# 实测: 1658个ID / 6并发 / ~530s / 成功率74.5%(剩下是pixiv侧404)
+# 默认 6 并发 + 1s 间隔，对 pixiv 友好且不易触发限流
 import re, os, sys, json, time, random, threading, queue, urllib.request, urllib.error, collections
 
 # 扫描起点：默认取配置里的第一个扫描根；用 IMG_ROOT 可覆盖

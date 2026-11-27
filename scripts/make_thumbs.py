@@ -8,10 +8,9 @@ key = 内容哈希（blake2b-128），所以：
   - 改名、移动后 key 不变，缩略图不会失联
   - 老库里 md5(name+size+mtime) 形式的 key 会在下次扫描时自动迁到哈希 key
 
-实测依据：
-  320px 约 69ms/张，10k 张约 12 分钟，平均 21KB/张
-  JPEG 用 draft() 预降采样，大图能快 2-3 倍
-  多线程并行（按 CPU 数），I/O + 解码混合负载下比多进程省内存
+实现要点：
+  JPEG 用 draft() 预降采样，大图解码能快数倍
+  多线程并行（按 CPU 数）：I/O 与解码混合负载下比多进程省内存
 """
 import os, sys, time, sqlite3, argparse
 from concurrent.futures import ThreadPoolExecutor

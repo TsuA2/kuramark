@@ -3,30 +3,28 @@
 """
 pixiv 作者作品批量下载器 —— 反代优先，原站兜底
 
-设计依据（全部本机实测，见 README / netdetect.py）：
-  反代站 i.pixiv.re / i.pixiv.nl 与官方 i.pximg.net 的**路径结构完全一致**，
-  换 host 即可取图。所以「优先反代、连不上用原站」只是换 host + 顺序。
+取图顺序与 server.py 相反：本脚本「反代优先、原站兜底」，server.py 是
+「官方优先、反代降级」。因此不复用 netdetect.detect() 的排序结论，
+只复用它的候选源表与 UA。
 
-  与 netdetect.py 的差别（重要）：
-    项目里 server.py 的取图顺序是「官方优先 → 反代降级」。
-    本脚本按需求反着来：「反代优先 → 官方兜底」。
-    所以不复用 netdetect.detect() 的排序结论，只复用它的候选表和 UA。
+反代站（i.pixiv.re / i.pixiv.nl 等）与官方 i.pximg.net 的路径结构完全一致，
+换 host 即可取图 —— 所以「优先反代」只是换 host 加调整顺序。
 
-实测结论（决定实现方式）：
-  1. /ajax/user/{uid}/profile/all          一次返回全部作品 ID（不分页，1612 条一次拿全）
-  2. /ajax/user/{uid}/profile/illusts?...  批量最多 100 个 ids，150 就 400
+接口行为（决定实现方式）：
+  1. /ajax/user/{uid}/profile/all          一次返回全部作品 ID，不分页
+  2. /ajax/user/{uid}/profile/illusts?...  批量最多 100 个 ids，超过会 400
      返回的 works[].url 里带「日期路径 + 内容 hash」：
-       https://i.pximg.net/c/250x250_80_a2/img-master/img/2026/11/26/12/00/10/152504029-ac8cb6c8..._p0_square1200.jpg
-     直接抠出 2026/11/26/12/00/10 和 hash，**不用再逐作品调详情 API**。
-  3. 原图 URL 两种写法都通（都返回同一字节数）：
+       https://i.pximg.net/c/250x250_80_a2/img-master/img/YYYY/MM/DD/HH/MM/SS/{id}-{hash}_p0_square1200.jpg
+     直接抠出日期路径和 hash，省掉逐作品调详情 API。
+  3. 原图 URL 两种写法都通：
        /img-original/img/{日期}/{id}-{hash}_p{N}.{ext}
        /img-original/img/{日期}/{id}_p{N}.{ext}
      先试带 hash，再试不带，最后换扩展名（jpg→png）。
-  4. 多页作品：_p0.._p{pageCount-1}，越界 404（10 页作品 p10 → 404）
-  5. 动图（illustType=2）：原图是 "_ugoira0.jpg" 静帧；
-     真动画在 /img-zip-ugoira/img/{日期}/{id}_ugoira600x600.zip，三个源都 200 application/zip
-  6. 限流（REPORT.md 实测）：16 并发 0 间隔 → 60/200 触发 429，惩罚期 270s+。
-     安全配置 6 并发 + 1.0s 间隔 + UA 轮换。本脚本默认 4 并发 0.6s，更保守。
+  4. 多页作品：_p0.._p{pageCount-1}，越界返回 404
+  5. 动图（illustType=2）：静帧为 "_ugoira0.jpg"；
+     真动画在 /img-zip-ugoira/img/{日期}/{id}_ugoira600x600.zip
+  6. 限流：并发过高或间隔过短会触发 429，且有较长惩罚期。
+     本脚本默认 4 并发、0.6s 间隔，属于保守配置。
 
 用法：
   python3 scripts/pixiv_author_dl.py 11                    # 作者 uid
@@ -106,20 +104,15 @@ def configure_proxy(proxy_arg=None):
 
 # ---------------------------------------------------------------- 候选源
 
-# 顺序即初始优先级：反代优先，官方兜底（与 server.py 相反，符合本脚本需求）。
-# 起步顺序只作初始值，运行时按实测速度重排（见 SourcePool），
-# 所以这里放「实测能通」的源即可，不必纠结排序。
+# 顺序即初始优先级：反代优先，官方兜底（与 server.py 相反）。
+# 起步顺序只作初始值，运行时按测速结果重排（见 SourcePool），
+# 因此这里不必纠结排序。
 #
-# 来源：PixivFE 官方文档的公共图床清单
+# 来源：PixivFE 文档中的公共图床清单
 #   https://pixivfe-docs.pages.dev/public-image-proxies
-# 本机实测（开代理、950KB 整图、多轮）：
-#   ✓ official  295-427KB/s      ✓ spacetimee 375-749KB/s
-#   ✓ pixiv.cat 385-514KB/s      ✓ pixiv.nl   393-488KB/s
-#   ✓ pixiv.re  64-521KB/s       ✓ ducks.party 70-198KB/s
-#   ✓ darkness  112-178KB/s
-#   ✗ cocomi 403  ✗ yuki.sh / obfs.dev / tatakai / chaotic.ninja SSLEOFError
-#   ✗ exozy.me SSLError  ✗ 169889 301  ✗ suimoe 502/timeout
-# 不可用的不进列表，省得每次探测白等超时。
+#
+# 反代站的可用性会随时间变化，只把长期可用的放进来 ——
+# 不可用的源留在列表里，每次探测都要白等一次超时。
 IMG_SOURCES = [
     ('pixiv.cat',  'https://i.pixiv.cat'),
     ('spacetimee', 'https://prox.spacetimee.xyz'),
@@ -148,7 +141,7 @@ REFERER = WEB + '/'
 BAD_CHARS = re.compile(r'[\\/:*?"<>|\r\n\t]')
 
 # works[].url → 日期路径 + 作品ID + 内容 hash
-# 实测缩略图有四种形态，前缀不固定，所以只认「/日期路径/ID-可选hash」这一核心：
+# 缩略图有四种形态，前缀不固定，所以只认「/日期路径/ID-可选hash」这一核心：
 #   /img-master/img/2026/11/26/12/00/10/152504029-ac8cb6c8..._p0_square1200.jpg
 #   /img-master/img/2026/11/02/23/34/08/151612281_square1200.jpg        （动图，无 pN 无 hash）
 #   /custom-thumb/img/2026/11/25/12/01/16/152468186-9b04a579..._p0_custom1200.jpg
@@ -275,20 +268,15 @@ class Net:
     """
     统一请求层。
 
-    代理策略（实测修正过一次，别再退回去）：
-      原先照 netdetect.py 的做法「反代强制直连、官方走代理」，
-      理由是「坏代理会把反代一起拖垮」。
+    代理策略：由 --proxy / http(s)_proxy 统一决定，不按源区别对待。
 
-      实测结论相反：**在需要代理的网络环境里，反代同样必须走代理**。
-      不开代理时 i.pixiv.re / i.pixiv.nl / quirks 那一票反代全都在
-      TLS 握手阶段就开始超时或 reset（实测 75% 成功率、单请求 3-20 秒），
-      开了代理后 7 个源全部 140-750KB/s。
-      所以现在由 --proxy / http(s)_proxy 统一决定，不再按源区别对待：
+        有代理 → 所有源都走代理
+        无代理 → 所有源都直连
 
-        有代理       → 所有源都走代理
-        无代理       → 所有源都直连
-
-      这样两种情况下的行为都可解释，也符合「谁能通就用谁」的初衷。
+    为什么不学 netdetect.py 那样「反代强制直连、官方走代理」：
+      在必须翻墙的网络环境里，反代站同样在墙外，直连会在 TLS 握手阶段
+      超时或 reset。按源区别对待会让反代整体不可用，而统一走代理时
+      两者都能通。
     """
 
     def __init__(self, timeout=20, use_env_proxy=True, cookie=None):
@@ -380,11 +368,11 @@ class SourcePool:
     动态降级：某个源连续失败就扣分、往后排；成功了加分。
     这样抓到一半反代挂了，会自动切到原站，不用重跑。
 
-    速度也参与排序（实测踩过的坑）：
-      i.pixiv.re 取一张 950KB 原图 0.6s，i.pixiv.nl 同尺寸要 35s。
-      如果只按「成功次数」打分，两者会同分，导致请求轮流落到慢站上，
-      整体速度被拖到原来的 1/20。所以把每次成功下载的「字节/秒」记进均速，
-      排序时先看分数，同级再比均速 —— 慢站自动沉底，且不破坏「反代优先」。
+    速度也参与排序：
+      不同反代站之间的吞吐差距可达几十倍。如果只按「成功次数」打分，
+      快的和慢的会得到同样的分数，请求于是轮流落到慢站上，整体吞吐被拖垮。
+      所以把每次成功下载的「字节/秒」记进均速，排序时速度优先 ——
+      慢站自动沉底，同时不破坏「反代优先」的初始顺序。
     """
 
     def __init__(self, net):
@@ -399,27 +387,22 @@ class SourcePool:
         # 值: None=未知, True=可用, False=确认不支持（该类型下跳过它）
         self.kind_ok = {}                                 # (name, kind) -> bool
         self.base = dict(IMG_SOURCES)
-        # 低于这个速度视为「慢站」：实测 i.pixiv.nl 整图只有 19KB/s，
-        # 而 pixiv.re 有 1700KB/s。20KB/s 以下基本等于不可用。
+        # 低于这个速度视为「慢站」。
+        # 快速源与慢速源之间常有一个数量级的差距，30KB/s 以下基本等于不可用。
         self.SLOW_BPS = 30 * 1024
 
     def ordered(self, kind='img'):
         """
-        排序规则（踩过两次坑，顺序不能乱）：
+        排序规则（顺序不能变）：
 
-          1. 被「慢速熔断」过的源一律沉底（slow 多的更靠后）
-          2. 其余按实测速度排（快的在前）
+          1. 被「慢速熔断」过的源一律沉底（熔断次数多的更靠后）
+          2. 其余按测速结果排（快的在前）
           3. 速度相同时保留原始顺序
 
-        **不能把 score（成功次数）放在第一位** —— 这是第二轮踩的坑：
-        实测跑完 1171 张后，darkness 只有 33KB/s 却执行了 146 次下载，
-        全程被拖到 4250 秒（前期 1.52 张/秒，后期 0.22 张/秒）。
-        原因是 darkness 因为「成功次数多」score 涨到 +20，
-        而 4 个高速源每有一个失败就 -2、很快掉到 -20，
-        排序时 `-score` 让 darkness 排到了最前面 —— 于是「用得越多越靠前」
-        形成正反馈，最慢的源反而霸占了绝大多数请求。
-
-        正确做法：速度是硬指标，score 只在速度未知时才用来兜底。
+        **不能把 score（成功次数）放在第一位。**
+        成功次数多的源会因为不断加分而排到最前，形成「用得越多越靠前」
+        的正反馈，最终最慢的源反而霸占绝大多数请求，整体吞吐被拖垮。
+        速度才是硬指标，score 只在速度未知时用于兜底排序。
         """
         with self._lock:
             def key(kv):
@@ -469,14 +452,14 @@ class SourcePool:
         启动前探一次：验证每个源能不能取图，并**顺手测速**。
 
         测速是必须的，不是锦上添花：
-        实测 i.pixiv.nl 取一张 1.6MB 原图要 85 秒（19KB/s），i.pixiv.re 只要 1 秒。
-        两者都能成功，只按「成功/失败」打分会同分，请求轮流落到慢站上就拖垮整体。
+        不同反代的吞吐差距可达几十倍：同样一张原图，快的站点 1 秒，
+        慢的可能要一分多钟。两者都能成功，只按「成功/失败」打分会同分，
+        请求轮流落到慢站上就拖垮整体。
 
         为什么必须下**整张**图而不是读前 128KB：
-        实测 128KB 测速给出的顺序是错的 —— pixiv.nl 在 128KB 内跑到 230KB/s
-        （首字节快、缓冲足），但整图只有 19KB/s。慢源的瓶颈在持续吞吐，
-        不在首字节，截断取样测不出来。所以这里直接下完整张 master1200（约 1MB），
-        四个源合计约 4MB，换来的排序依据是准的。
+        只读前若干 KB 测出来的顺序并不可信：慢源在开头往往能跑出很高的瞬时速度
+        （首字节快、缓冲区足），瓶颈要到持续传输时才显现。
+        所以这里直接下完整张 master1200（约 1MB），换来的排序依据才准确。
         """
         # 固定用一张长期存在的公开作品（master1200 约 1MB）
         path = '/img-master/img/2026/03/28/13/00/03/142837608_p0_master1200.jpg'
@@ -487,7 +470,7 @@ class SourcePool:
             head = b''
             secs = 0.0
             err = None
-            # 实测：本机到 pixiv 的链路会间歇性整体超时（TCP 能连、数据不来），
+            # 到 pixiv 的链路会间歇性整体超时（TCP 能连、数据不来），
             # 一根源一次探测失败不代表它不可用。每源最多试 3 次。
             for attempt in range(3):
                 t0 = time.time()
@@ -652,11 +635,11 @@ class AppApi:
     """
     pixiv App API 通道（OAuth）。**R-18 作者必须走这里。**
 
-    为什么必须有这条路（实测结论，推翻了我之前的判断）：
+    为什么必须有这条路：
       网页端 /ajax/user/{uid}/profile/all 在未登录时，对「全部作品都是 R-18」的
       作者直接返回 **空**，而不是把 R-18 标成 xRestrict=0。
-      实测某个全 R-18 作者：网页接口 illusts=0，App API 带 token 返回 115 个作品，
-      且 115 个全是 x_restrict=1。所以「网页端 0 作品」不等于「作者没投稿」。
+      全 R-18 作者的网页接口会返回 illusts=0，而 App API 带 token 能拿到全部作品。
+      所以「网页端 0 作品」不等于「作者没投稿」。
 
     额外好处：App API 的 meta_pages[].image_urls.original 直接给每页原图 URL，
     不用像网页端那样猜「日期路径 + hash + 扩展名」，省掉全部 404 试探。
@@ -849,7 +832,7 @@ class Pixiv:
         return il, mg
 
     def works_batch(self, uid, ids):
-        """批量取作品元数据，单批 ≤100（实测 150 → 400）"""
+        """批量取作品元数据，单批 ≤100（超过会返回 400）"""
         if not ids:
             return {}
         q = '&'.join(f'ids[]={i}' for i in ids)
@@ -1041,7 +1024,7 @@ class Downloader:
         rel_paths: 候选相对路径列表，按优先级排列（带 hash / 不带 hash / 换扩展名）
         返回 (ok, msg, real_path)。
 
-        扩展名处理（实测必须）：pixiv 原图**不一定是 jpg**。
+        扩展名处理：pixiv 原图**不一定是 jpg**。
         PNG 作品请求 .jpg 会 404，请求 .png 才通；反过来也一样。
         所以拿到字节后按魔数确定真实扩展名，再把落盘文件改成正确后缀，
         否则 media.db 扫描、缩略图生成都会错。
@@ -1068,7 +1051,7 @@ class Downloader:
                 _t0 = time.time()
                 try:
                     # 流式落盘：原图动辄 2-8MB，整块 read() 在高并发下容易被
-                    # 反代掐断连接（实测 4 并发时 p21 直接 URLError，改 2 并发就好）。
+                    # 反代掐断连接（并发过高时更容易触发，降低并发可缓解）。
                     # 边收边写可以把「已收到的部分」保留，也降低内存峰值。
                     tmp = out_path + '.part'
                     got = 0
@@ -1152,7 +1135,7 @@ class Downloader:
         """
         普通/漫画作品的候选原图路径，按命中概率排序。
 
-        扩展名顺序会自适应：实测同一画师的作品后缀基本一致，
+        扩展名顺序会自适应：同一画师的作品后缀基本一致，
         第一次撞出 png 后，后续页把 png 排前面，省掉一次 404 往返。
         """
         date = w.get('date')
@@ -1179,7 +1162,7 @@ class Downloader:
 
     @staticmethod
     def ugoira_relpath(w):
-        """动图静帧：实测原图名固定为 {id}_ugoira0.jpg"""
+        """动图静帧：原图名固定为 {id}_ugoira0.jpg"""
         date = w.get('date')
         if not date:
             return None
@@ -1256,7 +1239,7 @@ class Downloader:
             ok, msg, real_path = self.fetch_to(
                 rels, os.path.join(self.out, base_name + '.jpg'))
             # 偶发断连重试：高并发下反代偶尔 reset 连接，
-            # 实测同一页隔一会再取就成功，不重试会把这种现象记成永久失败。
+            # 同一页隔一会再取往往就成功，不重试会把这种偶发失败记成永久失败。
             tries = 0
             while not ok and tries < self.args.retries:
                 tries += 1
@@ -1403,7 +1386,7 @@ class Downloader:
             # 网页端为空，且没给 token —— 很可能是纯 R-18 作者
             log('')
             log(f'⚠ 网页端接口显示作者「{author}」(uid={uid}) 没有作品。')
-            log('  但这**不代表真的没有**：实测「全部作品均为 R-18」的作者，')
+            log('  但这**不代表真的没有**：「全部作品均为 R-18」的作者，')
             log('  未登录的网页接口会直接返回空（不是脱敏成 xRestrict=0）。')
             log('  处理：加 --token 走 App API，例如')
             log(f'    python3 scripts/pixiv_author_dl.py {uid} --token <refresh_token>')

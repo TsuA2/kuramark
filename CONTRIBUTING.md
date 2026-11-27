@@ -34,12 +34,10 @@ bash start.sh
 换机器只需要改 `gallery.conf` 一个文件。
 
 **建表要进 `init_db()`。** 新增的表必须加进 `scripts/index_lib.py` 的 `init_db()`。
-只在某个独立脚本里建表的话，别人跑完 `index_lib.py` 直接进界面会报
-`no such table` —— 这个坑踩过两次（`illust_local`、`tag_trans`）。
+只在某个独立脚本里建表的话，跑完 `index_lib.py` 直接进界面会报 `no such table`。
 
 **不要覆盖用户数据。** `GALLERY_MARK` 不只是标记文件，还是元数据载体
 （`tags` / `source` / `note` 都在里面）。写它之前先读出来，只改要改的字段。
-`mark` 命令曾经整文件覆盖，重新标记一次就把用户手写的标签全删了。
 
 **别把私有数据提交上去。** `.gitignore` 挡住了 `media.db` / `tags.db` /
 `thumbs/` / `downloads/` / `data/manual_illust.json` / `gallery.conf`。
@@ -47,6 +45,11 @@ bash start.sh
 
 **前后端禁用浏览器缩放是故意的。** 查看器自己接管双指手势，
 浏览器缩放会和它打架。别「顺手」把那段删掉。
+
+**跨平台。** 主目标是 Android / Linux。改动里出现 `fcntl`、`os.fork`、`/proc`
+这类 POSIX 专有东西时，要么做成可选导入，要么显式判断平台后跳过 ——
+不要在模块顶层直接 `import fcntl`，Windows 上会直接 ImportError。
+shell 脚本同理，`ps -eo` 这类 GNU 语法在 macOS/BSD 上不认。
 
 ## 提交前自检
 

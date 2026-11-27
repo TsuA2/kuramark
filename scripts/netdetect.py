@@ -3,23 +3,19 @@
 """
 网络源自动检测与切换
 
-背景（源码考证结论，见 README）：
-  PixEz 的「免代理」不是用第三方转发站，而是把 pixiv 官方域名硬编码成官方 IP，
-  配合 sni:false 绕开 SNI 阻断。它的三种模式：
-    standard 正常 TLS
-    compat   DNS 覆盖官方 IP + 跳过证书校验 + sni:false
-    ech      ECH + Cloudflare DoH
+在部分网络环境下 pixiv 的官方域名会被阻断，需要按实际连通性自动选源。
 
-  但实测本机环境下：
-    官方 IP 直连 → TLS handshake 被 reset（SNI 阻断已升级到按 IP 拦）
-    第三方反代 i.pixiv.re / i.pixiv.nl → 完全可用
+候选源分两类：
+  官方  i.pximg.net          —— 走代理时通常可用
+  反代  i.pixiv.re / .nl 等  —— 与官方路径结构一致，换 host 即可取图
 
-所以本模块做的是「按实测结果自动选源」，而不是照搬 PixEz 的 IP 硬编码。
+本模块在运行时逐个探测、测速后择优，而不是把某一组 IP 硬编码进代码 ——
+硬编码 IP 一旦被针对性阻断就整体失效。
 
-能力边界（实测）：
-  ✔ 图片：官方 i.pximg.net / 反代 i.pixiv.re / i.pixiv.nl  —— 三种都能取图
-  ✘ API ：官方 app-api / www.pixiv.net 均不可达；
-          反代只做图片，不转发 API。所以「取标签」必须走代理。
+能力边界：
+  图片：官方源与第三方反代都能取图，择优选一个。
+  API ：第三方反代只转发图片、不转发接口，所以抓标签必须能直连官方域名
+        （通常意味着需要自备代理）。
 """
 import os, sys, time, json, socket, ssl, urllib.request, urllib.error
 
@@ -55,8 +51,8 @@ def _opener(use_proxy=True):
       use_proxy=True  → 读 http_proxy/https_proxy 环境变量（官方源需要代理才能通）
       use_proxy=False → 直连（反代站本身就在墙外，不该被墙内代理拦住）
 
-    为什么要分开：实测配了错误代理时，如果反代也走代理，会全部失败；
-    反代本来就可用，强制直连更稳。
+    为什么要分开：反代站本身往往可直连，被一个不通的代理拦住反而会全失败；
+    官方源则需要代理才能通。
     """
     ctx = ssl.create_default_context()
     ctx.check_hostname = False

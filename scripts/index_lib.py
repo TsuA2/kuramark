@@ -3,9 +3,9 @@
 """
 媒体库索引器 —— 扫描图片、解析 pixiv 作品ID、建统一数据库 media.db
 
-设计要点（基于实测）：
-  - 路径存「卷UUID + 相对路径」，卡换挂载点/UUID变化不会失效
-  - 扫描不读图片内容（55k文件 53s 可接受），尺寸由缩略图阶段回填
+设计要点：
+  - 路径存「卷UUID + 相对路径」，卡换挂载点 / UUID 变化不会失效
+  - 扫描只读文件元数据，不读图片内容；尺寸由缩略图阶段回填
   - 卷不在时优雅跳过，不报错
 """
 import os, re, sys, time, json, sqlite3, hashlib
@@ -72,10 +72,11 @@ def parse_illust_id(name):
 def content_hash(path, chunk=1 << 20):
     """
     全文件内容哈希（blake2b-128）。
-    实测：12952 张 12952 * 10ms ≈ 130 秒，比 md5 快 2.7 倍。
+
     为什么用全文件而不是前 N 字节：
-      实测前 64KB 哈希在 12952 个文件里有 8845 个碰撞（JPEG 头相似），
-      完全无法区分同作品不同页。全文件哈希才能真实识别「同一张图」。
+      JPEG 文件头高度相似，只哈希前若干 KB 会让同作品的不同页大量
+      碰撞，无法区分「同一张图」和「同一作品的相邻页」。
+      全文件哈希才能真实识别内容相同。
     """
     h = hashlib.blake2b(digest_size=16)
     try:
@@ -239,9 +240,8 @@ def init_db(conn):
     );
 
     -- 标签中文译名。
-    -- 注意：这张表原来只由 import_translations.py 创建，于是「跑过 index_lib
-    -- 但还没跑翻译」的库一进界面就 500 —— server.py 的每条标签查询都在左连它。
-    -- 空表等于「没有译名」，前端会退回显示原文，语义正确，所以由 init_db 统一建。
+    -- 由 init_db 统一建出：server.py 的每条标签查询都会左连这张表，
+    -- 缺席会让接口报错。空表等于「没有译名」，前端退回显示原文，语义正确。
     CREATE TABLE IF NOT EXISTS tag_trans(
         name    TEXT PRIMARY KEY,   -- 原始标签
         cn      TEXT,               -- 中文译名
@@ -272,9 +272,8 @@ def init_db(conn):
     --   preview  本地 > pixiv 页数（付费内容的预览图：pixiv 只有前几张）
     --   partial  本地 < pixiv 页数（没下全）
     --
-    -- 这张表原本只由不在仓库里的一个一次性脚本创建，导致新克隆的环境
-    -- 一进列表页就 500（server.py 的筛选/详情都在查它）。
-    -- 现在由 init_db 统一建出来，空表等于「没有记录」，语义正确。
+    -- 由 init_db 统一建出：server.py 的筛选与详情都会查这张表。
+    -- 空表等于「没有记录」，语义正确。
     CREATE TABLE IF NOT EXISTS illust_local(
         illust_id   TEXT PRIMARY KEY,
         local_n     INTEGER NOT NULL,

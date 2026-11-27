@@ -6,6 +6,14 @@
 set -u
 cd "$(dirname "$0")"
 
+# 找出正在跑的 server.py 进程。
+# 不用 ps -eo：那是 GNU 专有语法，macOS/BSD 的 ps 不认。
+# 先试 GNU 风格，失败再退到 BSD 风格，两边都拿不到就返回空（视为没有实例）。
+_server_pids() {
+  ps -eo pid,args 2>/dev/null | grep 'scripts/server\.py' | grep -v grep | awk '{print $1}' \
+    || ps ax 2>/dev/null | grep 'scripts/server\.py' | grep -v grep | awk '{print $1}'
+}
+
 PY="${PYTHON:-python3}"
 if ! command -v "$PY" >/dev/null 2>&1; then
   echo "找不到 $PY，请装 Python 3.8+ 或用 PYTHON=/path/to/python3 指定"
@@ -39,7 +47,7 @@ PORT_TRIES="${PORT_TRIES:-20}"   # 顺延多少个端口就放弃
 export PORT HOST
 
 # 已有实例则先停掉
-for p in $(ps -eo pid,args 2>/dev/null | grep 'scripts/server\.py' | grep -v grep | awk '{print $1}'); do
+for p in $(_server_pids); do
   kill "$p" 2>/dev/null
 done
 sleep 1

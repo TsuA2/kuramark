@@ -3,10 +3,10 @@
 """
 kuramark —— 图片库查看器服务端
 
-实测依据：
-  - 必须支持 Range：mate 6MB 原图整包下载体验差，Range 后 1KB 请求仅 3ms
-  - 缩略图走内部存储（351MB/s），原图从 SD 卡读（33MB/s）
-  - SQLite 查询 1-10ms，无需缓存层
+设计要点：
+  - 支持 Range：原图动辄数 MB，整包下载体验差；支持 Range 后浏览器只取需要的部分
+  - 缩略图与原图分开存放：缩略图小、读取频繁，可放在较快的存储上
+  - SQLite 查询在毫秒级，因此不额外加缓存层
 """
 import os, re, json, sqlite3, sys, urllib.parse, mimetypes, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -148,9 +148,9 @@ def build_query(p):
     把筛选参数翻译成 SQL。
 
     可见卷判定不用 `v.present=1` 单条件：那个字段只在跑 index_lib.py 时更新，
-    卡拔掉后重插、或换机器跑，它就一直是旧值，导致整卷文件凭空消失
-    （实测：SD 卡重插后 N1 的 1086 张全部不显示，但文件其实好着）。
-    改成 present=1 或路径此刻真实可访问，重插卡后刷新页面即恢复。
+    卡拔掉后重插、或换机器跑，它就一直是旧值，导致整卷文件凭空消失 ——
+    文件其实还在，只是库里的标记过期了。
+    因此判定条件是「present=1 或路径此刻真实可访问」，重插卡后刷新即恢复。
     """
     vis = visible_volume_ids()
     where = ['v.id IN (%s)' % (','.join(str(i) for i in vis) or '-1')]

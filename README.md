@@ -8,6 +8,28 @@
 纯 Python 标准库 + 原生前端，**没有第三方依赖，没有构建步骤**。
 唯一可选依赖是 Pillow（生成缩略图时用）。
 
+## 平台支持
+
+主要面向 **Android / Linux** 开发与使用，Windows 与 macOS 未经实机验证。
+
+| 平台 | 状态 | 说明 |
+|---|---|---|
+| Android (Termux) | 主要目标 | 扫描 SD 卡、局域网访问、后台保活都按这个场景设计 |
+| Linux | 可用 | 与 Android 同为 POSIX，路径与网络接口逻辑相同 |
+| macOS | 预期可用，未验证 | `ps` 语法已做兼容，网络枚举走 POSIX 路径 |
+| Windows | 可运行，功能受限 | 见下 |
+
+Windows 上的具体差异：
+
+- **局域网地址枚举会退化。** Windows 没有 `fcntl`，`getifaddrs` / `ifconfig`
+  也不可用，只剩 UDP 探测这一条兜底 —— 能拿到默认出口那一个地址，
+  不一定是你想让手机访问的那个。启动时若提示「没有检测到局域网地址」属正常。
+- **shell 脚本需要 Git Bash 或 WSL。** `start.sh` / `stop.sh` 等是 bash 脚本。
+  直接用 `python3 scripts/server.py` 启动则不需要。
+- **路径分隔符**已经全部走 `os.path`，`GALLERY_MARK` 的发现逻辑不区分平台。
+
+如果你在 Windows 上跑通了，欢迎反馈实际结果。
+
 ```
 图片目录（你自己整理好的）  →  索引库 media.db  →  浏览器
         ↑                          ↑
@@ -65,7 +87,7 @@ bash start.sh
 | `GALLERY_MARK` 或 `.gallerymark` | 纳入这个目录（**不含**子目录，子目录想纳入要自己再放一个） |
 | `.nomedia` | 递归排除，优先级最高 |
 
-没有标记的目录一律不扫。这样可以把整个 `/storage/emulated/0` 当扫描根，
+没有标记的目录一律不扫。所以扫描根可以给得很宽（比如整个内部存储），
 而只索引你真正想看的那些目录。
 
 ```bash
@@ -215,7 +237,7 @@ bash refresh.sh
 
 ## 配置
 
-所有跟本机有关的值都在 `gallery.conf`（参考 `gallery.conf.example`），源码里不写死路径。
+路径、端口、凭据集中在 `gallery.conf`（参考 `gallery.conf.example`）。
 优先级：**环境变量 > gallery.conf > 代码默认值**。
 
 ```bash
@@ -257,7 +279,6 @@ web/                     前端（原生 JS，无构建）
 
 **缩略图 key = 内容哈希（blake2b-128）。** 改名、移动、换卷都不影响。
 同一张图的多份拷贝共用一张缩略图，只解码一次。
-用过「文件名+体积+mtime」的方案，一改名就全失效。
 
 **Range 请求。** 原图动辄几 MB，手机上整包下载体验很差。
 支持 Range 后，浏览器只取需要的部分。
