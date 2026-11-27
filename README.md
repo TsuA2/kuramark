@@ -52,7 +52,7 @@ Windows 上的具体差异：
 ```bash
 git clone https://github.com/TsuA2/kuramark.git && cd kuramark
 
-# 1. 配置（可选，不配也能跑，但建议至少配一下扫描根）
+# 1. 配置（可省略，缺省值同样能跑）
 cp gallery.conf.example gallery.conf
 $EDITOR gallery.conf          # 改 [scan] roots 为你的图片目录所在位置
 
@@ -71,12 +71,9 @@ bash start.sh
 
 然后浏览器打开 `http://127.0.0.1:8080`。
 
-> **不要用 `http-server` 之类的静态服务器起 `web/`。**
-> `web/` 里只有前端骨架，图片和列表全部来自 Python 后端的 `/api/*`、`/thumb/*`、`/img/*`。
-> 用静态服务器只会拿到空壳页面，一张图都不显示。唯一入口是根目录的 `start.sh`。
-
-端口被占用会自动往后顺延（默认最多试 20 个），实际端口写在 `.server-port`。
-想从别的号段开始：`PORT=9000 bash start.sh`。
+`web/` 是纯静态前端，页面数据全部来自 `server.py` 的 `/api/*`、`/thumb/*`、`/img/*`；
+没有后端就没有内容。`start.sh` 负责起后端，端口被占时自动顺延（默认试 20 个），
+实际端口写入 `.server-port`。起始端口可用 `PORT=9000 bash start.sh` 指定。
 
 ## 目录标记：哪些目录会被扫描
 

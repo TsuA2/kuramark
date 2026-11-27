@@ -2,21 +2,20 @@
 
 ## 环境
 
-只需要 Python 3.8+。生成缩略图要 Pillow：
+Python 3.8+。缩略图生成依赖 Pillow：
 
 ```bash
 pip install Pillow
 ```
 
-没有构建步骤，改完直接重启 `bash start.sh` 就能看到效果。
+无构建步骤，重启 `bash start.sh` 即生效。
 
 ## 本地验证
 
-改完之后，从零跑一遍确认没坏：
+准备一个测试目录（内含若干图片及一个 `GALLERY_MARK`），从零跑完整链路：
 
 ```bash
-cp gallery.conf.example gallery.conf
-# 改 [scan] roots 指向一个测试目录，随便放几张图进去，再放个 GALLERY_MARK
+cp gallery.conf.example gallery.conf   # [scan] roots 指向测试目录
 bash mark.sh /path/to/testdir
 
 python3 scripts/tagdict.py restore
@@ -26,30 +25,28 @@ python3 scripts/make_thumbs.py
 bash start.sh
 ```
 
-然后打开页面，确认：列表能出来、标签能筛选、缩略图能显示、点开能看原图。
+检查项：列表渲染、标签筛选、缩略图、原图查看。
 
-## 改代码时注意
+## 设计约束
 
-**路径一律走配置。** 从 `scripts/config.py` 的 `CFG` 拿，不要在脚本里写字面量路径。
-换机器只需要改 `gallery.conf` 一个文件。
+**路径走配置。** 从 `scripts/config.py` 的 `CFG` 取值，不写字面量路径 ——
+换机器只改 `gallery.conf` 一处。
 
-**建表要进 `init_db()`。** 新增的表必须加进 `scripts/index_lib.py` 的 `init_db()`。
-只在某个独立脚本里建表的话，跑完 `index_lib.py` 直接进界面会报 `no such table`。
+**建表统一进 `init_db()`。** 新增表必须加进 `scripts/index_lib.py` 的 `init_db()`；
+散落在独立脚本里建表会导致 `index_lib.py` 跑完后接口报 `no such table`。
 
-**不要覆盖用户数据。** `GALLERY_MARK` 不只是标记文件，还是元数据载体
-（`tags` / `source` / `note` 都在里面）。写它之前先读出来，只改要改的字段。
+**写入前先读。** `GALLERY_MARK` 同时是元数据载体（`tags` / `source` / `note`），
+写入时应先读出原有内容、只改目标字段，避免整文件覆盖。
 
-**别把私有数据提交上去。** `.gitignore` 挡住了 `media.db` / `tags.db` /
-`thumbs/` / `downloads/` / `data/manual_illust.json` / `gallery.conf`。
-提交前 `git status` 过一眼。
+**私有数据不入库。** `.gitignore` 已排除 `media.db` / `tags.db` / `thumbs/` /
+`downloads/` / `data/manual_illust.json` / `gallery.conf`。
 
-**前后端禁用浏览器缩放是故意的。** 查看器自己接管双指手势，
-浏览器缩放会和它打架。别「顺手」把那段删掉。
+**禁用浏览器缩放是刻意的。** 查看器自行接管双指手势，
+放开浏览器缩放会与手势处理冲突。
 
-**跨平台。** 主目标是 Android / Linux。改动里出现 `fcntl`、`os.fork`、`/proc`
-这类 POSIX 专有东西时，要么做成可选导入，要么显式判断平台后跳过 ——
-不要在模块顶层直接 `import fcntl`，Windows 上会直接 ImportError。
-shell 脚本同理，`ps -eo` 这类 GNU 语法在 macOS/BSD 上不认。
+**跨平台。** 主目标是 Android / Linux。`fcntl`、`os.fork`、`/proc` 这类
+POSIX 专有依赖应做可选导入或按平台跳过 —— 顶层直接 `import fcntl`
+在 Windows 上会 ImportError。shell 脚本同理，`ps -eo` 在 macOS/BSD 上不可用。
 
 ## 提交前自检
 

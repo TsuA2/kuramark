@@ -12,7 +12,7 @@
 #
 # 为什么可能不止一个：/storage 下各卷是平级的 —— Android 内部存储在
 # /storage/emulated/0，外置 SD 卡在 /storage/<UUID>，只写内部存储扫不到卡。
-# 用 `ls /storage` 看你的实际 UUID。
+# 实际 UUID 见 `ls /storage`。
 #
 # 只有带 GALLERY_MARK 的目录才会被纳入索引，所以根给宽一点没问题。
 # 环境变量：GALLERY_SCAN_ROOTS（冒号分隔）
@@ -23,11 +23,11 @@ roots = /storage/emulated/0
 media_db = media.db
 
 # 标签库：pixiv 作品元数据，由 scripts/fetch_pixiv_tags.py 抓取。
-# 这份数据重抓成本高（API 需要代理），建议备份。
+# 这份数据重抓成本高（API 需要代理），通常值得单独备份。
 tags_db = tags.db
 
-# 缩略图目录。生成物，可重建，但重建很慢（上万张要十几分钟）。
-# 想放内部存储（读取快）可以改成绝对路径。
+# 缩略图目录。生成物，可重建；上万张重建需十几分钟。
+# 可改为绝对路径以放到读写更快的存储上。
 thumbs = thumbs
 
 # 运行期中间产物（翻译词典解包位置、网络探测缓存等）
