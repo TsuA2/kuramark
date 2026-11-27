@@ -234,6 +234,27 @@ bash start.sh
 bash refresh.sh
 ```
 
+### 改代码后怎么验
+
+改动涉及数据库结构时，先删掉 `media.db` 再从零跑一遍 —— 否则旧库能跑、
+新建库缺表的问题发现不了。
+
+```bash
+rm -f media.db
+python3 scripts/tagdict.py restore
+python3 scripts/index_lib.py
+python3 scripts/import_translations.py
+python3 scripts/make_thumbs.py
+bash start.sh
+```
+
+检查列表渲染、标签筛选、缩略图、原图查看四项。提交前：
+
+```bash
+for f in scripts/*.py; do python3 -m py_compile "$f" || echo "FAIL $f"; done
+for f in *.sh; do bash -n "$f" || echo "FAIL $f"; done
+```
+
 ## 配置
 
 路径、端口、凭据集中在 `gallery.conf`（参考 `gallery.conf.example`）。
@@ -348,6 +369,5 @@ web/                     前端（原生 JS，无构建）
 
 | 文档 | 面向 |
 |---|---|
-| [README.md](README.md) | 技术读者：完整功能、架构、API |
+| [README.md](README.md) | 技术读者：完整功能、架构、API、开发约束 |
 | [GETTING-STARTED.md](GETTING-STARTED.md) | 零基础：手把手走完第一次使用 |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | 开发笔记：环境、验证流程、设计约束 |
