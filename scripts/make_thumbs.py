@@ -78,6 +78,20 @@ def main():
     a = ap.parse_args()
 
     ensure_dirs()
+
+    # 先确认 Pillow 可用。缺它时每张图都会静默失败，最后只显示一个 fail=N，
+    # 让人完全看不出原因（这是最常见的安装问题，值得单独拦一道）。
+    try:
+        import PIL  # noqa: F401
+    except ImportError:
+        print('缺少 Pillow —— 生成缩略图需要它。')
+        print('')
+        print('  安装：pip install Pillow')
+        print('  若提示找不到 pip：python3 -m pip install Pillow')
+        print('')
+        print('装好后重新运行本脚本；已生成的缩略图不会重做，会接着往下做。')
+        return 1
+
     conn = sqlite3.connect(DB)
     q = '''SELECT f.id, v.root_path, f.rel_path, f.key, f.thumb, f.width, f.height
            FROM file f JOIN volume v ON v.id=f.volume_id
@@ -146,7 +160,18 @@ def main():
 
     n = conn.execute('SELECT COUNT(*) FROM file WHERE thumb=1').fetchone()[0]
     print(f'完成 {time.time()-t0:.0f}s  ok={done} skip={skipped} fail={fail}  库内已有缩略图={n}', flush=True)
+
+    # 有失败时把最常见的原因点出来 —— 否则光看一个数字无从下手。
+    if fail:
+        if fail == len(tasks):
+            print('')
+            print('全部失败。最常见的原因是图片格式不被支持，或文件已损坏。')
+            print('可先单独试一张，看具体报错：')
+            print('  python3 -c "from PIL import Image; Image.open(%r)"' % tasks[0][1])
+        else:
+            print(f'部分失败（{fail}/{len(tasks)}）。这些文件会被跳过，不影响其余图片；')
+            print('重复运行本脚本会再次尝试它们。')
     conn.close()
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main() or 0)

@@ -49,6 +49,8 @@ Windows 上的具体差异：
 
 ## 快速开始
 
+> 没写过代码、没用过命令行？看 [零基础使用指南](GETTING-STARTED.md)，那篇假定你从没接触过终端。
+
 ```bash
 git clone https://github.com/TsuA2/kuramark.git && cd kuramark
 
@@ -342,6 +344,10 @@ web/                     前端（原生 JS，无构建）
 第三方服务（pixiv 官方接口、各图片反代站）各有自己的服务条款，
 使用本项目访问它们时请自行遵守。
 
-## 参与开发
+## 文档
 
-改动建议、本地验证流程、几个容易踩的坑，见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+| 文档 | 面向 |
+|---|---|
+| [README.md](README.md) | 技术读者：完整功能、架构、API |
+| [GETTING-STARTED.md](GETTING-STARTED.md) | 零基础：手把手走完第一次使用 |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | 贡献者：环境、验证流程、设计约束 |
